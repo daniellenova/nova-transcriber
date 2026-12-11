@@ -95,7 +95,7 @@ async def _show_history(app_state, message=None, page=0, identifier=None, *, new
         elif identifier is None or deletion is not None:
             result = await asyncio.to_thread(api_client.request, f'/history?page={page}')
             page = result['page']
-            text = f"<b>📂 История</b>\n\nВсего записей: <b>{result['total']}</b>"
+            text = f"<b>📂 История</b>\nВсего записей: <b>{result['total']}</b>"
             if not result['total']:
                 text = '<b>📂 История</b>\n\nЗдесь пока нет записей.\nОтправьте аудио, чтобы создать первую расшифровку.'
             if deletion is not None:
@@ -110,7 +110,7 @@ async def _show_history(app_state, message=None, page=0, identifier=None, *, new
                         text=f"{'☑️ ' if r['id'] in deletion['selected'] else ''}№{r['number']}",
                         callback_data=f"delete:{token}:toggle:{r['id']}") for r in available])
             elif result['items']:
-                text += '\n\n' + '\n\n'.join(_history_label(record) for record in result['items'])
+                text += '\n' + ' '*100 + '\n' + '\n\n'.join(_history_label(record) for record in result['items'])
                 rows.append([InlineKeyboardButton(text=f"№{record['number']}",
                     callback_data=f"history:open:{record['id']}:{page}") for record in result['items']])
             navigation = []
@@ -200,9 +200,8 @@ async def history_callback(callback: CallbackQuery, app_state: TelegramState) ->
         await callback.answer("Сообщение недоступно.", show_alert=True)
         return
 
+    await callback.answer()
     action = parts[1]
-    if action != 'resume':
-        await callback.answer()
     if action == 'noop':
         return
     identifier = int(parts[2])
@@ -219,8 +218,6 @@ async def history_callback(callback: CallbackQuery, app_state: TelegramState) ->
             return
         if action in {'cancel', 'resume', 'retry'}:
             await asyncio.to_thread(api_client.request, f'/tasks/{identifier}/{action}', {})
-            if action == 'resume':
-                await callback.answer('↪️ Запись перенесена в конец очереди. Её номер в истории обновлён.')
             panel_message = app_state.history_panel.get('message')
             if panel_message is not None and (panel_message.chat.id, panel_message.message_id) == (callback.message.chat.id, callback.message.message_id):
                 await _show_history(app_state, callback.message, app_state.history_panel['page'], identifier)

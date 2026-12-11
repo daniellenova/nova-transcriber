@@ -105,6 +105,8 @@ def _recording_summary(record, app_state, *, progress_bar=False):
             lines.append('\nИсходный файл недоступен. Отправьте запись в бот заново.')
         else:
             lines.append('\nВозникла ошибка при распознавании. Попробуйте ещё раз.')
+    if record.get('resumed'):
+        lines.append('\n↪️ Запись перенесена в конец очереди. Её номер в истории обновлён.')
     return '\n'.join(lines)
 
 

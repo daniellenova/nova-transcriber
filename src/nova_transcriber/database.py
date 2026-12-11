@@ -21,7 +21,7 @@ from nova_transcriber.db_worker import (
 
 _TASK_COLUMNS = """t.id, t.model, t.status, t.processing_time, t.created_at,
     t.started_at, t.finished_at, t.error_reason, t.telegram_chat_id, t.telegram_message_id,
-    t.processed_samples, t.progress_samples, t.total_samples, t.stage, t.file_key, t.delete_requested, t.number, t.delivery_state,
+    t.processed_samples, t.progress_samples, t.total_samples, t.stage, t.file_key, t.delete_requested, t.number, t.delivery_state, t.resumed,
     r.filename, r.source_type, r.file_size, r.duration"""
 
 
@@ -60,7 +60,7 @@ def change_task(identifier, user_id, action):
             delivery_state = 'pending'
             WHERE id = %s""", (identifier,))
         if action == 'resume':
-            connection.execute('UPDATE transcriptions SET queued_at = clock_timestamp() WHERE id = %s', (identifier,))
+            connection.execute('UPDATE transcriptions SET queued_at = clock_timestamp(), resumed = TRUE WHERE id = %s', (identifier,))
             _renumber(connection)
 
 

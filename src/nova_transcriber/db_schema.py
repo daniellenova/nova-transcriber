@@ -76,6 +76,7 @@ def init_db() -> None:
                 ADD COLUMN IF NOT EXISTS delete_requested BOOLEAN NOT NULL DEFAULT FALSE,
                 ADD COLUMN IF NOT EXISTS number BIGINT,
                 ADD COLUMN IF NOT EXISTS queued_at TIMESTAMPTZ,
+                ADD COLUMN IF NOT EXISTS resumed BOOLEAN NOT NULL DEFAULT FALSE,
                 ADD COLUMN IF NOT EXISTS delivery_state TEXT
         """)
         connection.execute('UPDATE transcriptions SET queued_at = created_at WHERE queued_at IS NULL')

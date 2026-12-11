@@ -29,6 +29,8 @@ def change_task(identifier, user_id, action):
     if action not in {'cancel', 'resume', 'retry'}:
         raise ValueError('Неизвестное действие')
     with _connect() as connection:
+        if action == 'resume':
+            connection.execute('SELECT pg_advisory_xact_lock(19790520, 2)')
         row = connection.execute('SELECT status, file_key, delete_requested FROM transcriptions WHERE id = %s AND user_id = %s FOR UPDATE',
                                  (identifier, user_id)).fetchone()
         if row is None:
@@ -57,6 +59,9 @@ def change_task(identifier, user_id, action):
             error_reason = NULL, finished_at = NULL, stage = NULL, delivery_notified = FALSE,
             delivery_state = 'pending'
             WHERE id = %s""", (identifier,))
+        if action == 'resume':
+            connection.execute('UPDATE transcriptions SET queued_at = clock_timestamp() WHERE id = %s', (identifier,))
+            _renumber(connection)
 
 
 def history_page(user_id, page):

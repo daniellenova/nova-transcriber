@@ -200,8 +200,9 @@ async def history_callback(callback: CallbackQuery, app_state: TelegramState) ->
         await callback.answer("Сообщение недоступно.", show_alert=True)
         return
 
-    await callback.answer()
     action = parts[1]
+    if action != 'resume':
+        await callback.answer()
     if action == 'noop':
         return
     identifier = int(parts[2])
@@ -218,6 +219,8 @@ async def history_callback(callback: CallbackQuery, app_state: TelegramState) ->
             return
         if action in {'cancel', 'resume', 'retry'}:
             await asyncio.to_thread(api_client.request, f'/tasks/{identifier}/{action}', {})
+            if action == 'resume':
+                await callback.answer('↪️ Запись перенесена в конец очереди. Её номер в истории обновлён.')
             panel_message = app_state.history_panel.get('message')
             if panel_message is not None and (panel_message.chat.id, panel_message.message_id) == (callback.message.chat.id, callback.message.message_id):
                 await _show_history(app_state, callback.message, app_state.history_panel['page'], identifier)

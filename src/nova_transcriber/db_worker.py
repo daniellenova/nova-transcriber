@@ -13,19 +13,19 @@ def claim_task(connection):
     # Сеансовая блокировка остаётся после фиксации processing и освобождается
     # PostgreSQL при разрыве соединения. Все записи Worker идут через эту сессию.
     with connection.transaction():
-        after_id = 0
+        skipped_ids = []
         while True:
             row = connection.execute("""
                 SELECT id, status, file_key, processed_samples, total_samples,
                     retry_count, COALESCE(processing_time, 0) AS processing_time
                 FROM transcriptions
                 WHERE file_key IS NOT NULL AND NOT delete_requested
-                    AND status IN ('pending', 'processing') AND id > %s
-                ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED
-            """, (after_id,)).fetchone()
+                    AND status IN ('pending', 'processing') AND NOT (id = ANY(%s))
+                ORDER BY queued_at, id LIMIT 1 FOR UPDATE SKIP LOCKED
+            """, (skipped_ids,)).fetchone()
             if row is None:
                 return None
-            after_id = row['id']
+            skipped_ids.append(row['id'])
             locked = connection.execute(
                 "SELECT pg_try_advisory_lock(%s) AS acquired", (-row['id'],)
             ).fetchone()['acquired']

@@ -25,7 +25,7 @@ def _connect() -> psycopg.Connection:
 
 def _renumber(connection):
     connection.execute("""WITH numbered AS (
-        SELECT id, row_number() OVER (PARTITION BY user_id ORDER BY created_at, id) AS number
+        SELECT id, row_number() OVER (PARTITION BY user_id ORDER BY queued_at, id) AS number
         FROM transcriptions
     ) UPDATE transcriptions t SET number = n.number FROM numbered n
         WHERE t.id = n.id AND t.number IS DISTINCT FROM n.number""")
@@ -75,8 +75,13 @@ def init_db() -> None:
                 ADD COLUMN IF NOT EXISTS stage TEXT,
                 ADD COLUMN IF NOT EXISTS delete_requested BOOLEAN NOT NULL DEFAULT FALSE,
                 ADD COLUMN IF NOT EXISTS number BIGINT,
+                ADD COLUMN IF NOT EXISTS queued_at TIMESTAMPTZ,
                 ADD COLUMN IF NOT EXISTS delivery_state TEXT
         """)
+        connection.execute('UPDATE transcriptions SET queued_at = created_at WHERE queued_at IS NULL')
+        connection.execute("""ALTER TABLE transcriptions
+            ALTER COLUMN queued_at SET DEFAULT clock_timestamp(),
+            ALTER COLUMN queued_at SET NOT NULL""")
         connection.execute("""UPDATE transcriptions SET delivery_state = CASE
             WHEN status = 'completed' AND delivery_notified THEN 'sent' ELSE 'pending' END
             WHERE delivery_state IS NULL""")

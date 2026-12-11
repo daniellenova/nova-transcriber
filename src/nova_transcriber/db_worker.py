@@ -19,7 +19,7 @@ def claim_task(connection):
                 SELECT id, status, file_key, processed_samples, total_samples,
                     retry_count, COALESCE(processing_time, 0) AS processing_time
                 FROM transcriptions
-                WHERE file_key IS NOT NULL AND NOT delete_requested
+                WHERE file_key LIKE 'sources/%%' AND NOT delete_requested
                     AND status IN ('pending', 'processing') AND NOT (id = ANY(%s))
                 ORDER BY queued_at, id LIMIT 1 FOR UPDATE SKIP LOCKED
             """, (skipped_ids,)).fetchone()

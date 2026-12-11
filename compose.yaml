@@ -25,6 +25,7 @@ services:
       MAX_DURATION_SECONDS: ${MAX_DURATION_SECONDS-43200}
       DISPLAY_TIMEZONE: ${DISPLAY_TIMEZONE:-Europe/Moscow}
     volumes:
+      - source_data:/media/sources
       - telegram_data:/media/telegram:ro
 
   whisper-worker:
@@ -39,6 +40,7 @@ services:
     environment:
       <<: *database-environment
       ASR_MODEL: ${ASR_MODEL:-large-v3}
+      ASR_CPU_THREADS: ${ASR_CPU_THREADS-8}
       CORE_MEDIA_ROOT: /media
       MAX_FILE_SIZE_MB: ${MAX_FILE_SIZE_MB-1024}
       MAX_DURATION_SECONDS: ${MAX_DURATION_SECONDS-43200}
@@ -46,6 +48,7 @@ services:
       STAGE_TIMEOUT_SECONDS: ${STAGE_TIMEOUT_SECONDS-3600}
       DISPLAY_TIMEZONE: ${DISPLAY_TIMEZONE:-Europe/Moscow}
     volumes:
+      - source_data:/media/sources
       - telegram_data:/media/telegram:ro
       - ./models:/app/models:ro
 
@@ -64,6 +67,7 @@ services:
     environment:
       CORE_API_URL: http://core-api:8000
       CORE_API_TOKEN: ${CORE_API_TOKEN:-}
+      CORE_MEDIA_ROOT: /media
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_ALLOWED_USER_ID: ${TELEGRAM_ALLOWED_USER_ID:-}
       MAX_FILE_SIZE_MB: ${MAX_FILE_SIZE_MB-1024}
@@ -71,6 +75,7 @@ services:
       MIN_FREE_DISK_MB: ${MIN_FREE_DISK_MB-512}
       DISPLAY_TIMEZONE: ${DISPLAY_TIMEZONE:-Europe/Moscow}
     volumes:
+      - source_data:/media/sources
       - telegram_data:/var/lib/telegram-bot-api:ro
 
   telegram-bot-api:
@@ -101,3 +106,4 @@ services:
 volumes:
   postgres_data:
   telegram_data:
+  source_data:

@@ -1,6 +1,11 @@
+import os
+from pathlib import Path
 from typing import Any
 
+from loguru import logger
+
 from nova_transcriber.db_schema import _connect, _renumber, init_db
+from nova_transcriber.media_storage import copy_source, remove_source
 from nova_transcriber.db_worker import (
     claim_task,
     set_audio_duration,
@@ -97,7 +102,7 @@ def cleanup_deleted_tasks():
     with _connect() as connection:
         # Создание и удаление не должны одновременно менять пользовательские номера.
         connection.execute('SELECT pg_advisory_xact_lock(19790520, 2)')
-        records = connection.execute("""SELECT id, recording_id FROM transcriptions
+        records = connection.execute("""SELECT id, recording_id, file_key FROM transcriptions
             WHERE delete_requested ORDER BY id FOR UPDATE SKIP LOCKED""").fetchall()
         ready = []
         for record in records:
@@ -108,12 +113,69 @@ def cleanup_deleted_tasks():
             return
         identifiers = [record['id'] for record in ready]
         recording_ids = [record['recording_id'] for record in ready]
+        for file_key in {record['file_key'] for record in ready if record['file_key']}:
+            referenced = connection.execute('SELECT 1 FROM transcriptions WHERE file_key = %s AND id <> ALL(%s) LIMIT 1',
+                                            (file_key, identifiers)).fetchone()
+            if referenced is None:
+                remove_source(file_key)
         connection.execute('DELETE FROM transcription_chunks WHERE transcription_id = ANY(%s)', (identifiers,))
         connection.execute('DELETE FROM transcriptions WHERE id = ANY(%s)', (identifiers,))
         _renumber(connection)
         connection.execute('SELECT id FROM recordings WHERE id = ANY(%s) ORDER BY id FOR UPDATE', (recording_ids,)).fetchall()
         connection.execute('''DELETE FROM recordings r WHERE r.id = ANY(%s)
             AND NOT EXISTS (SELECT 1 FROM transcriptions t WHERE t.recording_id = r.id)''', (recording_ids,))
+
+
+def migrate_sources():
+    root = Path(os.environ['CORE_MEDIA_ROOT']).resolve(strict=True)
+    with _connect() as connection:
+        candidates = connection.execute("""SELECT id FROM transcriptions
+            WHERE file_key NOT LIKE 'sources/%' AND status <> 'completed'
+                AND NOT delete_requested ORDER BY id""").fetchall()
+    for candidate in candidates:
+        identifier = candidate['id']
+        with _connect() as connection:
+            record = connection.execute("""SELECT file_key FROM transcriptions
+                WHERE id = %s AND file_key NOT LIKE 'sources/%%'
+                    AND status <> 'completed' AND NOT delete_requested
+                FOR UPDATE SKIP LOCKED""", (identifier,)).fetchone()
+            if record is None:
+                continue
+            acquired = connection.execute('SELECT pg_try_advisory_xact_lock(%s) AS acquired', (-identifier,)).fetchone()['acquired']
+            if not acquired:
+                continue
+            key = Path(record['file_key'])
+            path = (root / key).resolve()
+            if key.is_absolute() or not path.is_relative_to(root) or path == root:
+                raise ValueError('Файл вне хранилища')
+            try:
+                file_key = copy_source(path, f'task_{identifier}')
+            except FileNotFoundError:
+                connection.execute("""UPDATE transcriptions SET status = 'failed', stage = NULL,
+                    error_reason = 'Исходный файл недоступен', finished_at = clock_timestamp(),
+                    delivery_notified = FALSE WHERE id = %s AND status IN ('pending', 'processing')""", (identifier,))
+                continue
+            except (OSError, ValueError) as error:
+                logger.bind(component='Хранилище', task_id=identifier, event='source_migration_failed',
+                            error=str(error)).error('Не удалось сохранить копию исходного файла')
+                continue
+            connection.execute('UPDATE transcriptions SET file_key = %s WHERE id = %s', (file_key, identifier))
+            logger.bind(component='Хранилище', task_id=identifier, event='source_migrated').info('Исходник перенесён в постоянное хранилище')
+
+
+def cleanup_completed_sources():
+    with _connect() as connection:
+        connection.execute('SELECT pg_advisory_xact_lock(19790520, 2)')
+        candidates = connection.execute("""SELECT DISTINCT file_key FROM transcriptions
+            WHERE status = 'completed' AND file_key LIKE 'sources/%'""").fetchall()
+        for candidate in candidates:
+            records = connection.execute('SELECT id, status FROM transcriptions WHERE file_key = %s ORDER BY id FOR UPDATE',
+                                         (candidate['file_key'],)).fetchall()
+            if not records or any(record['status'] != 'completed' for record in records):
+                continue
+            if all(connection.execute('SELECT pg_try_advisory_xact_lock(%s) AS acquired', (-record['id'],)).fetchone()['acquired']
+                   for record in records):
+                remove_source(candidate['file_key'])
 
 
 def create_task(filename, source_type, file_size, duration, user_id, file_key, metadata=None, *, model):

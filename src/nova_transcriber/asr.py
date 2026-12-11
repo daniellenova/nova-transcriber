@@ -25,7 +25,8 @@ def _get_model() -> WhisperModel:
     if not model_path.is_dir():
         raise FileNotFoundError(f"Каталог модели не найден: {model_path}")
     return WhisperModel(
-        str(model_path), device="cpu", compute_type="int8", local_files_only=True
+        str(model_path), device="cpu", compute_type="int8", local_files_only=True,
+        cpu_threads=get_positive_int("ASR_CPU_THREADS", 8),
     )
 
 

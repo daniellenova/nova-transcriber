@@ -12,6 +12,7 @@ from loguru import logger
 from nova_transcriber import api_client
 from nova_transcriber.config import check_disk_space, get_positive_int
 from nova_transcriber.errors import MediaError
+from nova_transcriber.media_storage import copy_source, remove_source
 from nova_transcriber.telegram_state import TelegramState, _duration, _progress, _recording_name
 
 
@@ -150,8 +151,15 @@ async def receive_file(
         return
 
     try:
+        file_key = await asyncio.to_thread(copy_source, path, f'message_{message.chat.id}_{message.message_id}')
+    except (OSError, ValueError) as error:
+        log.bind(event='source_copy_failed', error=str(error)).error('Не удалось сохранить копию исходного файла')
+        await status_message.edit_text('<b>⚠️ Не удалось сохранить запись</b>\n\nПопробуйте отправить файл позже.')
+        return
+
+    try:
         task = await asyncio.to_thread(api_client.request, '/tasks', {
-            'file_key': 'telegram/' + path.relative_to(FILE_ROOT).as_posix(),
+            'file_key': file_key,
             'filename': filename, 'source_type': source_type,
             'duration': getattr(media, 'duration', None),
             'telegram_chat_id': message.chat.id,
@@ -159,6 +167,10 @@ async def receive_file(
             'request_key': f'{message.chat.id}:{message.message_id}',
         })
     except ValueError:
+        try:
+            await asyncio.to_thread(remove_source, file_key)
+        except OSError as error:
+            log.bind(event='source_cleanup_failed', error=str(error)).warning('Не удалось удалить копию отклонённого файла')
         await status_message.edit_text('<b>⚠️ Не удалось принять файл</b>\n\nОтправьте аудио или видео в поддерживаемом формате и допустимого размера.')
     except Exception:
         await status_message.edit_text('<b>⚠️ Не удалось добавить запись</b>\n\nПроверьте историю перед повторной отправкой.')

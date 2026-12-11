@@ -145,9 +145,11 @@ def main():
     while not stopping.is_set():
         try:
             database.cleanup_deleted_tasks()
+            database.cleanup_completed_sources()
         except Exception as error:
-            log.bind(event='cleanup_failed', error=str(error)).opt(exception=error).warning('Не удалось очистить удалённые записи; обработка очереди продолжается')
+            log.bind(event='cleanup_failed', error=str(error)).opt(exception=error).warning('Не удалось очистить удалённые записи или исходники; обработка очереди продолжается')
         try:
+            database.migrate_sources()
             with database.worker_session() as connection:
                 task = database.claim_task(connection)
                 if task is None:

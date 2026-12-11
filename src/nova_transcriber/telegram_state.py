@@ -101,7 +101,10 @@ def _recording_summary(record, app_state, *, progress_bar=False):
         else:
             lines.append('\nРасшифровка сохранена. Попробуйте отправить TXT ещё раз.')
     elif record['status'] == 'failed':
-        lines.append('\nВозникла ошибка при распознавании. Попробуйте ещё раз.')
+        if record.get('error_reason') == 'Исходный файл недоступен':
+            lines.append('\nИсходный файл недоступен. Отправьте запись в бот заново.')
+        else:
+            lines.append('\nВозникла ошибка при распознавании. Попробуйте ещё раз.')
     return '\n'.join(lines)
 
 
@@ -129,6 +132,6 @@ def _history_label(record):
     if record['status'] == 'processing' and record.get('total_samples'):
         status = '🎙️ ' + _progress(record).split(' · ', 1)[0]
     duration = _duration(record['duration']) if record.get('duration') is not None else 'длительность уточняется'
-    return f"<b>№{record['number']}</b> · <u>{_recording_name(record)}</u>\n{status} · {duration}"
+    return f"<b>№{record['number']}</b> · {status} · {duration}\n<u>{_recording_name(record)}</u>"
 
 

@@ -2,8 +2,9 @@ import asyncio
 import logging
 import re
 import secrets
+from http.client import HTTPException
 from time import perf_counter
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 
 from aiogram.exceptions import TelegramAPIError, TelegramBadRequest
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
@@ -154,9 +155,13 @@ async def _show_history(app_state, message=None, page=0, identifier=None, *, new
 async def history(message: Message, app_state: TelegramState) -> None:
     try:
         await _show_history(app_state, message, new=True)
-    except Exception:
+    except Exception as error:
         logging.getLogger(__name__).exception('Не удалось получить историю')
-        await message.answer('Не удалось загрузить историю. Попробуйте позже.')
+        text = 'Не удалось загрузить историю. Попробуйте позже.'
+        if isinstance(error, (URLError, TimeoutError, ConnectionError, HTTPException)) and not isinstance(error, HTTPError):
+            text = ('⚠️ Не удалось загрузить историю: нет связи с Core API.\n'
+                    'Проверьте контейнеры core-api и postgres. Если бот только запущен — повторите через минуту.')
+        await message.answer(text)
 
 
 async def delete_callback(callback: CallbackQuery, app_state: TelegramState) -> None:
